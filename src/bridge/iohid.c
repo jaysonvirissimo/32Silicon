@@ -7,6 +7,7 @@
 #include "../log.h"
 
 #include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/hid/IOHIDLib.h>
 #include <IOKit/hid/IOHIDManager.h>
 #include <objc/runtime.h>
@@ -57,8 +58,18 @@ static void hid_callback(void *context, IOReturn result, void *sender)
     cpu_call(t->function, args, 3);
 }
 
+/* Command-Tab belongs to the system: no Carbon or Cocoa event reports its Tab, but the raw keyboard does, just before the
+   program loses the front. A release always goes through, so no key stays down. */
+static int switches_apps(IOHIDValueRef value)
+{
+    IOHIDElementRef e = value ? IOHIDValueGetElement(value) : NULL;
+    return e && IOHIDElementGetUsagePage(e) == kHIDPage_KeyboardOrKeypad && IOHIDElementGetUsage(e) == kHIDUsage_KeyboardTab &&
+           IOHIDValueGetIntegerValue(value) && (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskCommand);
+}
+
 static void hid_value_callback(void *context, IOReturn result, void *sender, IOHIDValueRef value)
 {
+    if (switches_apps(value)) return;
     callback_call(context, result, sender, value);
 }
 
